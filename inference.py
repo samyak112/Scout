@@ -26,6 +26,7 @@ class ScoutInference:
     HF_FILENAME           = "scout_best.pt"
     DEFAULT_CHECKPOINT    = "checkpoints/scout_best.pt"
     DEFAULT_ENCODER       = "sentence-transformers/all-mpnet-base-v2"
+    SBERT_COMPARISON_ENCODER = "sentence-transformers/all-MiniLM-L6-v2"
     DEFAULT_CROSS_ENCODER = "cross-encoder/ms-marco-MiniLM-L-6-v2"
 
     def __init__(
@@ -48,6 +49,7 @@ class ScoutInference:
         print(f"[Scout] Loading checkpoint: {resolved}")
         self._model = self._load_checkpoint(resolved)
 
+        self._sbert_encoder = None  # lazy loaded only if compete=True
         self._cross_encoder = None  # lazy loaded only if compete=True
 
         print(f"[Scout] Ready on {self.device}")
@@ -225,12 +227,22 @@ class ScoutInference:
     def _run_sbert(
         self, query: str, candidates: list[str]
     ) -> tuple[list[float], float, float]:
+        if self._sbert_encoder is None:
+            print(f"[Scout] Loading SBERT comparison encoder: {self.SBERT_COMPARISON_ENCODER}")
+            self._sbert_encoder = SentenceTransformer(
+                self.SBERT_COMPARISON_ENCODER, device=self.device
+            )
+
         self._sync()
         t0 = time.perf_counter()
 
         with torch.no_grad():
-            q_emb = self._encoder.encode([query],    convert_to_tensor=True, device=self.device)
-            c_emb = self._encoder.encode(candidates, convert_to_tensor=True, device=self.device)
+            q_emb = self._sbert_encoder.encode(
+                [query], convert_to_tensor=True, device=self.device
+            )
+            c_emb = self._sbert_encoder.encode(
+                candidates, convert_to_tensor=True, device=self.device
+            )
 
         self._sync()
         t1 = time.perf_counter()
